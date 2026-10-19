@@ -87,6 +87,7 @@ export function gitManagerTestLayer(
   overrides: Partial<GitManager.GitManager["Service"]> = {},
 ): Layer.Layer<GitManager.GitManager> {
   return Layer.succeed(GitManager.GitManager, {
+    resolveWorktreeThreadPath: unused("GitManager.resolveWorktreeThreadPath"),
     createWorktree: unused("GitManager.createWorktree"),
     updateWorktreeSubmodules: () => Effect.void,
     status: unused("GitManager.status"),

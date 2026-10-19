@@ -196,6 +196,7 @@ const makeRealGitRollbackLayer = (options: {
     Layer.provide(NodeServices.layer),
   );
   const checkpointStoreLayer = Layer.fresh(CheckpointStore.layer).pipe(
+    Layer.provide(serverConfigLayer),
     Layer.provide(vcsLayer),
     Layer.provide(Layer.merge(NodeCrypto.layer, NodeServices.layer)),
   );

@@ -8,6 +8,7 @@ import * as Option from "effect/Option";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Ref from "effect/Ref";
+import { forkMigrationNames } from "./ForkMigrations.ts";
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 import {
   DATABASE_MIGRATIONS_FINISHED_MESSAGE,
@@ -521,9 +522,11 @@ type MigrationRow = { readonly id: number; readonly name: string };
 // A track switch is safe only when this build knows the recorded V2 history. Older
 // databases can have site-local migrations before V2, so those remain warnings.
 export function checkMigrationHistory(
-  recorded: ReadonlyArray<MigrationRow>,
+  rows: ReadonlyArray<MigrationRow>,
   throughId = BUILD_MIGRATION_HEAD,
 ) {
+  // Older fork builds used the upstream ledger. Only the database owner can move these rows.
+  const recorded = rows.filter(({ name }) => !forkMigrationNames.includes(name));
   const unknown = recorded.findLast(
     ({ id }) => id >= FIRST_V2_MIGRATION_ID && !manifestNames.has(id),
   );

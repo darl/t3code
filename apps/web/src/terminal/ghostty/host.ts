@@ -29,6 +29,11 @@ function subscribeLabels(listener: () => void): () => void {
 
 /** The web app's translations, resize batching and font probe, for every surface it creates. */
 export const webGhosttyHost: GhosttyHost = {
+  setTerminalInputFocus: (input) => {
+    void window.desktopBridge
+      ?.setTerminalInputFocus?.(input)
+      .catch((error) => console.warn("Could not update terminal input source", error));
+  },
   observeResize: (element, callback) => observeResize(element, () => callback()),
   isMonospaceFamily,
   labels: () =>

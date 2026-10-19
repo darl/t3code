@@ -1,3 +1,4 @@
+import * as TerminalInputSource from "../../keyboard/TerminalInputSource.ts";
 import { ClientSettingsSchema } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -29,5 +30,17 @@ export const setClientSettings = DesktopIpc.makeIpcMethod({
     yield* clientSettings.set(settings);
     yield* snapShot.configure(settings);
     yield* applyLanguage(settings.language);
+  }),
+});
+
+export const setTerminalInputFocus = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.TERMINAL_INPUT_FOCUS_CHANNEL,
+  payload: Schema.Struct({ id: Schema.String, focused: Schema.Boolean }),
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.terminalInputFocus")(function* (input) {
+    const settings = yield* DesktopClientSettings.DesktopClientSettings;
+    const source = yield* TerminalInputSource.TerminalInputSource;
+    const enabled = Option.getOrNull(yield* settings.get)?.terminalEnglishInput === true;
+    yield* source.focus(input.id, input.focused && enabled);
   }),
 });

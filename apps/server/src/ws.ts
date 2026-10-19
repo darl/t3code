@@ -327,6 +327,7 @@ import * as OtlpEndpointCheck from "./observability/OtlpEndpointCheck.ts";
 import * as TextGenerators from "./textGeneration/TextGenerators.ts";
 import * as SourceControlRepositoryService from "./sourceControl/SourceControlRepositoryService.ts";
 import * as SourceControlSignIn from "./sourceControl/SourceControlSignIn.ts";
+import * as ArcanumCli from "./sourceControl/ArcanumCli.ts";
 import * as SourceControlBuiltInDrivers from "./sourceControl/builtInDrivers.ts";
 import * as SourceControlProviderRegistry from "./sourceControl/SourceControlProviderRegistry.ts";
 import * as GitVcsDriver from "./vcs/GitVcsDriver.ts";
@@ -4810,7 +4811,10 @@ const layerWsRpc = (
               .pipe(Effect.map((cancelled) => ({ cancelled }))),
           [WS_METHODS.vcsRefreshStatus]: (input) =>
             vcsStatusBroadcaster
-              .refreshStatus(input.cwd, { localOnly: input.localOnly ?? false })
+              .refreshStatus(input.cwd, {
+                localOnly: input.localOnly ?? false,
+                refreshPullRequest: input.refreshPullRequest !== false,
+              })
               .pipe(
                 Effect.map((result) =>
                   input.omitResult === true
@@ -5243,6 +5247,7 @@ export const layer = Layer.unwrap(
                   Layer.provide(
                     SourceControlProviderRegistry.layer.pipe(
                       Layer.provide(SourceControlBuiltInDrivers.layer),
+                      Layer.provide(ArcanumCli.layer),
                       Layer.provideMerge(GitVcsDriver.layer),
                       Layer.provide(
                         VcsDriverRegistry.layer.pipe(Layer.provide(VcsProjectConfig.layer)),

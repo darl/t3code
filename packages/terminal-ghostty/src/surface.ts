@@ -9,6 +9,7 @@ import {
   collectWrappedTerminalLinkLine,
   extractTerminalLinks,
   type TerminalLinkMatch,
+  isTerminalUrl,
 } from "./links";
 import {
   GHOSTTY_CELL_WIDE,
@@ -603,6 +604,8 @@ export interface GhosttyTerminalSurfaceOptions {
   /** The app's resize batching, labels and font probe; omitted fields use the defaults. */
   readonly host?: Partial<GhosttyHost>;
 }
+
+let nextTerminalInputSourceId = 0;
 
 export class GhosttyTerminalSurface {
   readonly canvas: HTMLCanvasElement;
@@ -1268,6 +1271,7 @@ export class GhosttyTerminalSurface {
 
   dispose(): void {
     if (this.disposed) return;
+    this.notifyInputSourceFocus(false);
     this.disposed = true;
     this.clearHoveredLink();
     this.stopObservingResize();
@@ -1469,6 +1473,21 @@ export class GhosttyTerminalSurface {
     if (!event.repeat) this.encodedKeyCodes.delete(event.code);
   };
 
+  private readonly inputSourceId = String(++nextTerminalInputSourceId);
+  private inputSourceFocused = false;
+
+  private readonly onInputSourceWindowFocus = () => {
+    if (document.activeElement === this.input) this.notifyInputSourceFocus(true);
+  };
+
+  private readonly onInputSourceWindowBlur = () => this.notifyInputSourceFocus(false);
+
+  private notifyInputSourceFocus(focused: boolean): void {
+    if (this.inputSourceFocused === focused) return;
+    this.inputSourceFocused = focused;
+    this.host.setTerminalInputFocus?.({ id: this.inputSourceId, focused });
+  }
+
   private readonly onFocus = () => {
     this.setFocused(true);
     this.cursorOn = true;
@@ -1488,6 +1507,7 @@ export class GhosttyTerminalSurface {
   private setFocused(focused: boolean): void {
     if (this.focused === focused) return;
     this.focused = focused;
+    this.notifyInputSourceFocus(focused);
     const data = this.core.encodeFocus(focused);
     if (data.length > 0) this.options.onData(data);
   }
@@ -1658,7 +1678,12 @@ export class GhosttyTerminalSurface {
     if (!isTerminalPrimaryPress(event)) return;
     const clickCount = this.recordSelectionClick(event);
     const link = this.linkAt(event.clientX, event.clientY, true);
-    if (link && !event.shiftKey && clickCount === 1) {
+    if (
+      link &&
+      !event.shiftKey &&
+      clickCount === 1 &&
+      (isTerminalUrl(link.text) || event.metaKey || event.ctrlKey)
+    ) {
       event.preventDefault();
       event.stopPropagation();
       this.linkActivationPointerId = event.pointerId;
@@ -2141,6 +2166,9 @@ export class GhosttyTerminalSurface {
   };
 
   private installEvents(): void {
+    window.addEventListener("focus", this.onInputSourceWindowFocus);
+    window.addEventListener("blur", this.onInputSourceWindowBlur);
+    window.addEventListener("beforeunload", this.onInputSourceWindowBlur);
     this.input.addEventListener("keydown", this.onKeyDown);
     this.input.addEventListener("keyup", this.onKeyUp);
     // App shortcuts stop propagation at window, so observe the same capture target.
@@ -2174,6 +2202,9 @@ export class GhosttyTerminalSurface {
   }
 
   private removeEvents(): void {
+    window.removeEventListener("focus", this.onInputSourceWindowFocus);
+    window.removeEventListener("blur", this.onInputSourceWindowBlur);
+    window.removeEventListener("beforeunload", this.onInputSourceWindowBlur);
     this.input.removeEventListener("keydown", this.onKeyDown);
     this.input.removeEventListener("keyup", this.onKeyUp);
     this.view.removeEventListener("keyup", this.onWindowKeyUp, { capture: true });

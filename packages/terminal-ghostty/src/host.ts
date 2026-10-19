@@ -3,6 +3,7 @@
  * app leaves out get the defaults: a plain ResizeObserver, English labels and no monospace probe.
  */
 export interface GhosttyHost {
+  readonly setTerminalInputFocus?: (input: { id: string; focused: boolean }) => void;
   readonly observeResize: (element: Element, callback: () => void) => () => void;
   /** Rejects proportional fonts so the grid stays aligned; true accepts any family. */
   readonly isMonospaceFamily: (family: string) => boolean;
