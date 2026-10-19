@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// oxlint-disable effecttsgo/node-builtin-import
+import * as ArcanumCli from "../../apps/server/src/sourceControl/ArcanumCli.ts";
+// oxlint-disable effecttsgo/node-builtin-import -- The CLI parses Node arguments and hashes evaluation inputs.
 import * as NodeUtil from "node:util";
 import * as NodeCrypto from "node:crypto";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -158,6 +159,7 @@ await Effect.runPromise(
         SourceControlProviderRegistry.layer.pipe(
           Layer.provide(SourceControlBuiltInDrivers.layer),
           Layer.provide(FeatureFlags.layer),
+          Layer.provide(ArcanumCli.layer),
           Layer.provide(ServerSettings.layerTest()),
           Layer.provide(VcsDriverRegistry.layer.pipe(Layer.provide(VcsProjectConfig.layer))),
           Layer.provide(GitVcsDriver.layer),

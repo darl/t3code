@@ -4,7 +4,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Semaphore from "effect/Semaphore";
+import * as Path from "effect/Path";
 
+import * as ArcCheckpointOps from "./ArcCheckpointOps.ts";
 import type { CheckpointStoreError } from "./Errors.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import type {
@@ -14,8 +16,9 @@ import type {
   VcsPreparedRestore,
   VcsPrepareRestoreInput,
 } from "../vcs/VcsDriver.ts";
-import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
+import * as ServerConfig from "../config.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
+import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 
 export type CaptureCheckpointInput = VcsCaptureCheckpointInput;
 
@@ -156,10 +159,32 @@ export const make = Effect.gen(function* () {
         Effect.ignore,
       ),
   );
+  const path = yield* Path.Path;
+  const serverConfig = yield* ServerConfig.ServerConfig;
+
+  // An arc mount cannot serve git's object-database plumbing, so its checkpoints
+  // live in a private shadow repository instead. The probe (arc status / arc
+  // info) is a service so tests can answer it without arc; the live one runs arc.
+  const probe = yield* Effect.serviceOption(ArcCheckpointOps.ArcCheckpointProbe);
+  const arc = yield* ArcCheckpointOps.make({
+    shadowRootDir: path.join(serverConfig.stateDir, "checkpoints", "arc"),
+  }).pipe(
+    Effect.provide(
+      Option.isSome(probe)
+        ? Layer.succeed(ArcCheckpointOps.ArcCheckpointProbe, probe.value)
+        : ArcCheckpointOps.probeLayer,
+    ),
+  );
 
   const resolveCheckpoints = Effect.fn("CheckpointStore.resolveCheckpoints")(function* (
     cwd: string,
   ) {
+    // Decided by the .arc/HEAD marker rather than by git detection: on a host with
+    // the arc-git shim an arc mount passes git detection, and on one without it
+    // git detection fails there — the shadow repository serves both the same.
+    if ((yield* arc.detectMountRoot(cwd)) !== null) {
+      return arc.ops;
+    }
     const handle = yield* vcsRegistry.resolve({ cwd });
     return handle.driver.checkpoints satisfies VcsCheckpointOps;
   });
@@ -168,6 +193,7 @@ export const make = Effect.gen(function* () {
   const isGitRepository: CheckpointStore["Service"]["isGitRepository"] = Effect.fn(
     "CheckpointStore.isGitRepository",
   )(function* (cwd) {
+    if ((yield* arc.detectMountRoot(cwd)) !== null) return true;
     if ((yield* vcsRegistry.detect({ cwd, requestedKind: "git" })) !== null) return true;
     const git = yield* vcsRegistry.get("git");
     return (yield* git.detectRepository(cwd)) !== null;
@@ -280,4 +306,4 @@ export const make = Effect.gen(function* () {
   });
 });
 
-export const layer = Layer.effect(CheckpointStore, make);
+export const layer = Layer.effect(CheckpointStore, make).pipe(Layer.provide(VcsProcess.layer));

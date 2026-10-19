@@ -1136,3 +1136,39 @@ it.live(
       }),
     ),
 );
+
+it.live(
+  "launches from trunk when the saved branch is gone and a different branch is checked out",
+  () =>
+    withGitRepo("launch-stale-base-", ({ repo, git }) =>
+      Effect.gen(function* () {
+        const command = (cwd: string, args: ReadonlyArray<string>) =>
+          git.execute({ operation: "launch-test", cwd, args });
+        yield* command(repo, ["branch", "-m", "trunk"]);
+        yield* command(repo, ["checkout", "-b", "other"]);
+        yield* command(repo, ["commit", "--allow-empty", "-m", "unrelated"]);
+        const fixture = makeLaunchFixture({ workspaceRoot: repo });
+        yield* Effect.gen(function* () {
+          const launches = yield* ThreadLaunch.ThreadLaunchService;
+          const workspace = { type: "worktree", baseRef: "gone", branch: "feature/new" } as const;
+          yield* launches.checkWorktreeBase({ projectId, workspaceStrategy: workspace });
+          const launched = yield* launches.launch(
+            launchInput({
+              command: "command:stale-base",
+              thread: "thread:stale-base",
+              message: "Start",
+              workspace,
+            }),
+          );
+          const result = yield* preparationSettled(launched.threadId);
+          assert.equal(result.runs[0]?.status, "starting");
+          const cwd = result.thread.worktreePath;
+          assert.isNotNull(cwd);
+          assert.equal(
+            (yield* command(cwd!, ["rev-parse", "HEAD"])).stdout,
+            (yield* command(repo, ["rev-parse", "trunk"])).stdout,
+          );
+        }).pipe(Effect.provide(fixture.layer));
+      }),
+    ),
+);

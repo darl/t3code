@@ -461,6 +461,21 @@ describe("GhosttyTerminalSurface visibility", () => {
     expect(announcement?.textContent).toBe("");
   });
 
+  it("notifies desktop on terminal focus, window changes, and disposal", async () => {
+    const harness = createHarness();
+    const focus = vi.fn(async () => {});
+    Object.assign(window, { desktopBridge: { setTerminalInputFocus: focus } });
+    const surface = await harness.create();
+    surface.focus();
+    expect(focus).toHaveBeenLastCalledWith(expect.objectContaining({ focused: true }));
+    window.dispatchEvent(new Event("blur"));
+    expect(focus).toHaveBeenLastCalledWith(expect.objectContaining({ focused: false }));
+    window.dispatchEvent(new Event("focus"));
+    expect(focus).toHaveBeenLastCalledWith(expect.objectContaining({ focused: true }));
+    surface.dispose();
+    expect(focus).toHaveBeenLastCalledWith(expect.objectContaining({ focused: false }));
+  });
+
   it("preserves shell Ctrl+A and ordinary application navigation", async () => {
     vi.stubGlobal("navigator", { platform: "Linux x86_64" });
     const harness = createHarness();
@@ -1181,10 +1196,83 @@ describe("GhosttyTerminalSurface visibility", () => {
     ]);
   });
 
+  it("does not open file paths with an ordinary click", async () => {
+    const harness = createHarness();
+    const onLinkActivate = vi.fn();
+    const surface = await harness.create({ onLinkActivate });
+    surface.write("/tmp/file.ts");
+    harness.flushFrame();
+
+    harness.pointer("pointerdown", 5, 1);
+    harness.pointer("pointerup", 5, 0);
+    expect(onLinkActivate).not.toHaveBeenCalled();
+  });
+
+  it("selects file paths with an ordinary drag", async () => {
+    const harness = createHarness();
+    const onLinkActivate = vi.fn();
+    const surface = await harness.create({ onLinkActivate });
+    surface.write("/tmp/file.ts");
+    harness.flushFrame();
+
+    harness.pointer("pointerdown", 5, 1);
+    harness.pointer("pointermove", 37, 1);
+    harness.pointer("pointerup", 37, 0);
+    expect(onLinkActivate).not.toHaveBeenCalled();
+    expect(surface.getSelection()).toBe("/tmp/");
+  });
+
+  it.each([
+    { platform: "Linux x86_64", modifiers: { ctrlKey: true } },
+    { platform: "MacIntel", modifiers: { metaKey: true } },
+  ])("opens file paths with a modifier click: %j", async ({ platform, modifiers }) => {
+    vi.stubGlobal("navigator", { platform });
+    const harness = createHarness();
+    const onLinkActivate = vi.fn();
+    const surface = await harness.create({ onLinkActivate });
+    surface.write("/tmp/file.ts");
+    harness.flushFrame();
+
+    harness.pointer("pointerdown", 5, 1, modifiers);
+    harness.pointer("pointerup", 5, 0, modifiers);
+    expect(onLinkActivate).toHaveBeenCalledWith("/tmp/file.ts", expect.any(Event));
+    expect(onLinkActivate).toHaveBeenCalledOnce();
+  });
+
+  it("keeps Shift selection available over file paths with a modifier", async () => {
+    const harness = createHarness();
+    const onLinkActivate = vi.fn();
+    const surface = await harness.create({ onLinkActivate });
+    surface.write("/tmp/file.ts");
+    harness.flushFrame();
+
+    harness.pointer("pointerdown", 5, 1, { shiftKey: true, metaKey: true });
+    harness.pointer("pointermove", 37, 1, { shiftKey: true, metaKey: true });
+    harness.pointer("pointerup", 37, 0, { shiftKey: true, metaKey: true });
+    expect(onLinkActivate).not.toHaveBeenCalled();
+    expect(surface.getSelection()).toBe("/tmp/");
+  });
+
+  it("does not activate a link replaced before pointer release", async () => {
+    const harness = createHarness();
+    const onLinkActivate = vi.fn();
+    const surface = await harness.create({ onLinkActivate });
+    surface.write("https://first.example");
+    harness.flushFrame();
+
+    harness.pointer("pointerdown", 5, 1);
+    surface.write("\x1b[2J\x1b[Hhttps://second.example");
+    harness.flushFrame();
+    harness.pointer("pointerup", 5, 0);
+
+    expect(onLinkActivate).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["/build my dir/a.xyz:3", ["/build my dir/a.xyz:3"]],
     ["dir/a.xyz:3", ["/build my dir/a.xyz:3", "dir/a.xyz:3"]],
   ] as const)("clicks the longest existing diagnostic path %s", async (target, candidates) => {
+    vi.stubGlobal("navigator", { platform: "MacIntel" });
     const harness = createHarness();
     const opened = Promise.withResolvers<string>();
     const validateLink = vi.fn(async (path: string) => target.endsWith(path));
@@ -1195,8 +1283,8 @@ describe("GhosttyTerminalSurface visibility", () => {
     });
     surface.write("  /build my dir/a.xyz:3: error");
     harness.flushFrame();
-    harness.pointer("pointerdown", 108, 1);
-    harness.pointer("pointerup", 108, 0);
+    harness.pointer("pointerdown", 108, 1, { metaKey: true });
+    harness.pointer("pointerup", 108, 0, { metaKey: true });
     expect(await opened.promise).toBe(target);
     expect(validateLink.mock.calls.map(([path]) => path)).toEqual(candidates);
   });
@@ -1226,16 +1314,16 @@ describe("GhosttyTerminalSurface visibility", () => {
       harness.flushFrame();
       surface.selectAll();
       expect(surface.getSelection()).toBe("src/main.ts");
-      harness.pointer("pointerdown", 5, 1);
+      harness.pointer("pointerdown", 5, 1, { ctrlKey: true });
       expect(validateLink).toHaveBeenCalledWith("src/main.ts");
-      if (scenario === "dragged") harness.pointer("pointermove", 45, 1);
-      harness.pointer("pointerup", 5, 0);
+      if (scenario === "dragged") harness.pointer("pointermove", 45, 1, { ctrlKey: true });
+      harness.pointer("pointerup", 5, 0, { ctrlKey: true });
       expect(onLinkActivate).not.toHaveBeenCalled();
       if (scenario === "replaced") {
         surface.write("\r\x1b[2Ksrc/other.ts");
         harness.flushFrame();
       }
-      if (scenario === "superseded") harness.pointer("pointerdown", 5, 1);
+      if (scenario === "superseded") harness.pointer("pointerdown", 5, 1, { ctrlKey: true });
       if (scenario === "hidden") {
         surface.setVisible(false);
         surface.setVisible(true);

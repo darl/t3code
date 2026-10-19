@@ -168,11 +168,15 @@ export const resolveTarget = Effect.fn("PullRequestsToolkit.resolveTarget")(func
           },
           project.repositoryIdentity,
         );
-  const host = (own?.host ?? input.host ?? projectHost.host)?.toLowerCase();
-  if (host === undefined) {
+  const givenHost = (own?.host ?? input.host ?? projectHost.host)?.toLowerCase();
+  if (givenHost === undefined) {
     return yield* new PullRequestHostRequiredError({});
   }
-  const repository = (own?.repository ?? inputRepository).toLowerCase();
+  const { host, repository } = normalizeThreadPullRequestKey({
+    host: givenHost,
+    repository: own?.repository ?? inputRepository,
+    number: input.number,
+  });
   // Without a URL, a public forge host says what shape its change request URLs take;
   // any other host is taken to run the project's own forge.
   const recognizedKind = sourceControlDefinitions.recognizeRemote(`https://${host}`)?.kind;

@@ -112,6 +112,7 @@ const layerFor = (state: State) => {
     Layer.provide(VcsProcess.layer.pipe(Layer.provide(layerNode))),
   );
   const layerCheckpointStore = CheckpointStore.layer.pipe(
+    Layer.provide(layerConfig),
     Layer.provide(layerVcs),
     Layer.provide(layerNode),
   );

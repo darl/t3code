@@ -100,6 +100,10 @@ export class GitWorkflowService extends Context.Service<
       input: GitPreparePullRequestThreadInput,
       options?: GitWorkflowCheckoutOptions,
     ) => Effect.Effect<GitPreparePullRequestThreadResult, GitManagerServiceError>;
+    readonly resolveWorktreeThreadPath: (input: {
+      readonly cwd: string;
+      readonly worktreePath: string;
+    }) => Effect.Effect<string>;
     readonly listRefs: (
       input: VcsListRefsInput,
     ) => Effect.Effect<VcsListRefsResult, GitCommandError>;
@@ -225,6 +229,7 @@ type GitWorkflowManager = Pick<
   | "resolvePullRequest"
   | "preparePullRequestThread"
   | "runStackedAction"
+  | "resolveWorktreeThreadPath"
   | "createWorktree"
   | "prepareWorktreeCheckout"
   | "updateWorktreeSubmodules"
@@ -531,6 +536,7 @@ const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(fu
         );
       },
     ),
+    resolveWorktreeThreadPath: gitManager.resolveWorktreeThreadPath,
     listRefs: Effect.fn("GitWorkflowService.listRefs")(function (input) {
       return detectGitRepositoryForCommand("GitWorkflowService.listRefs", input.cwd).pipe(
         Effect.flatMap((isGitRepository) =>
@@ -684,6 +690,7 @@ export const layerGitOnly = Layer.effect(
       resolvePullRequest: () => unsupported("resolvePullRequest"),
       preparePullRequestThread: () => unsupported("preparePullRequestThread"),
       runStackedAction: () => unsupported("runStackedAction"),
+      resolveWorktreeThreadPath: ({ worktreePath }) => Effect.succeed(worktreePath),
       createWorktree: (input, options) => git.createWorktree(input, options),
       prepareWorktreeCheckout: git.prepareWorktreeCheckout,
       updateWorktreeSubmodules: (input) => git.updateWorktreeSubmodules(input.worktreePath),

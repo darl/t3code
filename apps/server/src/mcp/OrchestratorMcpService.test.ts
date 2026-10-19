@@ -4144,6 +4144,13 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
 
     it.effect.each([
       {
+        name: "no local or remote default branch",
+        remote: null,
+        remoteDefault: null,
+        refs: new Array<string>(),
+        baseRef: null,
+      },
+      {
         name: "no remote, only master",
         remote: null,
         remoteDefault: null,
@@ -4194,10 +4201,17 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
             ),
           ),
         );
-        yield* mcp.scheduleTask(client, { projectId, prompt: "Check the build", schedule });
-        assert.deepEqual(yield* Ref.get(saved), [
-          { type: "worktree", baseRef, startFromOrigin: true },
-        ]);
+        const create = mcp.scheduleTask(client, { projectId, prompt: "Check the build", schedule });
+        if (baseRef === null) {
+          const failure = yield* create.pipe(Effect.flip);
+          assert.equal(failure.code, "invalid_request");
+          assert.deepEqual(yield* Ref.get(saved), []);
+        } else {
+          yield* create;
+          assert.deepEqual(yield* Ref.get(saved), [
+            { type: "worktree", baseRef, startFromOrigin: true },
+          ]);
+        }
       }),
     );
   });

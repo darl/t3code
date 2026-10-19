@@ -103,6 +103,7 @@ function makeTestWorkflowService(
     resolvePullRequest: () => unimplemented("resolvePullRequest"),
     preparePullRequestThread: () => unimplemented("preparePullRequestThread"),
     listRefs: () => unimplemented("listRefs"),
+    resolveWorktreeThreadPath: () => unimplemented("resolveWorktreeThreadPath"),
     createWorktree: () => unimplemented("createWorktree"),
     prepareWorktreeCheckout: () => unimplemented("prepareWorktreeCheckout"),
     updateWorktreeSubmodules: () => unimplemented("updateWorktreeSubmodules"),
@@ -131,6 +132,7 @@ function makeTestGitManager(
 ): GitManager.GitManager["Service"] {
   const unimplemented = (method: string) => Effect.die(`unexpected GitManager.${method}`);
   return GitManager.GitManager.of({
+    resolveWorktreeThreadPath: () => unimplemented("resolveWorktreeThreadPath"),
     createWorktree: () => unimplemented("createWorktree"),
     prepareWorktreeCheckout: () => unimplemented("prepareWorktreeCheckout"),
     updateWorktreeSubmodules: () => unimplemented("updateWorktreeSubmodules"),
@@ -1030,6 +1032,46 @@ describe("VcsStatusBroadcaster", () => {
       );
     }).pipe(Effect.provide(driverLayer));
   });
+  it.effect(
+    "background refreshes preserve cached PRs while explicit refreshes discover new ones",
+    () => {
+      let cachedPr = baseRemoteStatus.pr;
+      let local = baseLocalStatus;
+      const layer = VcsStatusBroadcaster.layer.pipe(
+        Layer.provide(NodeServices.layer),
+        Layer.provide(layerBackgroundPolicy(() => true)),
+        Layer.provide(
+          Layer.succeed(
+            GitWorkflowService.GitWorkflowService,
+            makeTestWorkflowService({
+              readStatusRefreshRefs: () => Effect.succeed("refs"),
+              readRefSnapshot: () => Effect.succeed("refs"),
+              currentBranch: () => Effect.sync(() => local.refName),
+              localStatus: () => Effect.sync(() => local),
+              remoteStatus: () => Effect.sync(() => ({ ...baseRemoteStatus, pr: cachedPr })),
+              invalidateLocalStatus: () => Effect.void,
+              invalidateRemoteStatus: () => Effect.void,
+              invalidateStatus: () =>
+                Effect.sync(() => {
+                  cachedPr = remoteStatusWithPr.pr;
+                }),
+            }),
+          ),
+        ),
+      );
+      return Effect.gen(function* () {
+        const broadcaster = yield* VcsStatusBroadcaster.VcsStatusBroadcaster;
+        yield* broadcaster.getStatus({ cwd: "/repo" });
+        local = { ...baseLocalStatus, hasWorkingTreeChanges: true };
+        const background = yield* broadcaster.refreshStatus("/repo", { refreshPullRequest: false });
+        assert.isTrue(background.hasWorkingTreeChanges);
+        assert.isNull(background.pr);
+        const explicit = yield* broadcaster.refreshStatus("/repo");
+        assert.deepStrictEqual(explicit.pr, remoteStatusWithPr.pr);
+        assert.isTrue(explicit.hasWorkingTreeChanges);
+      }).pipe(Effect.provide(layer), Effect.scoped);
+    },
+  );
 
   it.effect("refreshes a loaded cwd without reusing a previous branch's PR", () => {
     const state: Parameters<typeof layerTestFor>[0] = {
