@@ -5582,10 +5582,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               existing?.source === "stack-dismissed" &&
               command.source !== "stack" &&
               command.source !== "stack-dismissed";
-            if (existing && !undismisses) return thread;
             // A synced link carries the host's URL, whose path can give another key for the
             // same pull request (a forge served under a subpath).
             const url = canonicalizeGitCafePullRequestUrl(command.url);
+            if (existing && !undismisses && existing.url === url) return thread;
             if (
               !existing &&
               links.some((link) => link.source !== "stack-dismissed" && link.url === url)

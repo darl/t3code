@@ -27,6 +27,12 @@ Each terminal retains up to **5,000 lines** and **8 MiB** of scrollback on the s
 
 On iOS/iPadOS, long-press the terminal to paste or choose **Select Text**.
 
+To open a file path from terminal output in your preferred editor, hold Command on macOS or
+Ctrl on Windows and Linux while clicking it. Ordinary clicks and drags select terminal text.
+Web links open with an ordinary click.
+
 ## fish shell
 
 T3 Code launches `fish` with `no-query-term` to avoid startup delays, which overrides universal `fish_features`. To keep custom flags or re-enable `query-term`, export `fish_features` in the environment that launches T3 Code.
+
+On macOS desktop, enable **Settings → General → Terminal → English keyboard layout in terminal** to switch to an enabled English input source when focusing the terminal. Leaving the terminal restores the previous layout. You can still switch layouts manually while typing in the terminal. This setting applies to your Mac, including when connected to a remote server.

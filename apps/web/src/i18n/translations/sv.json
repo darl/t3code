@@ -1,4 +1,11 @@
 {
+  "89bc43aaecde6c7d": "Engelsk tangentbordslayout i terminalen",
+  "dba999885fd24e5a": "Använd engelska när terminalen har fokus och återställ föregående layout när du lämnar den.",
+  "beb4376af79b35c1": "terminal tangentbord layout engelska återställ macOS",
+  "debcd12c4a85b549": "Kopiera terminalmarkeringen automatiskt",
+  "3fd5fcad6b2a3946": "Kopiera text till urklipp direkt när du markerar den i terminalen, i stället för att visa menyn Kopiera / Lägg till i chatten. Lägg till i chatten finns kvar i högerklicksmenyn.",
+  "e10b180d2e27ea11": "Återställ kopiering vid markering i terminalen till standard",
+  "09f0721b52b84d32": "terminal urklipp markera markering mus kopiera popup meny",
   "58340a699c9ec941": "Sidochatt",
   "ee478f4526b4ca8f": "Tråd",
   "e059497cb4d3306a": ["Tråd på ", ["machine"]],
