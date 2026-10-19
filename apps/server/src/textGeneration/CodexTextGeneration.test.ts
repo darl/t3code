@@ -24,6 +24,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import { createModelSelection } from "@t3tools/shared/model";
 import { expect } from "vite-plus/test";
+import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 
 import { CodexSettings, ProviderInstanceId } from "@t3tools/contracts";
 
@@ -212,6 +213,7 @@ function makeFakeCodexBinary(dir: string, input: FakeCodexInput) {
         '  fail("stdin contained forbidden content", 4);',
         "}",
         'if (check.stderr !== null) process.stderr.write(check.stderr + "\\n");',
+        'if (check.requireCanonicalOutputPath && NodeFS.realpathSync(outputPath) !== outputPath) fail("Failed to open last message file: Not a directory (os error 20)", 1);',
         'if (outputPath !== null) NodeFS.writeFileSync(outputPath, check.output + "\\n");',
         "process.exitCode = check.exitCode;",
         "",
@@ -238,12 +240,20 @@ function withFakeCodexEnv<A, E, R>(
     customModels?: ReadonlyArray<string>;
     managedRuntime?: boolean;
     cliVersion?: string | null;
+    symlinkTempFiles?: boolean;
   },
   effectFn: (textGeneration: TextGeneration.TextGeneration["Service"]) => Effect.Effect<A, E, R>,
 ) {
   return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const tempDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3code-codex-text-" });
+    const path = yield* Path.Path;
+    const realTempRoot = path.join(tempDir, "real-temp");
+    const linkedTempRoot = path.join(tempDir, "linked-temp");
+    if (input.symlinkTempFiles) {
+      yield* fs.makeDirectory(realTempRoot);
+      yield* fs.symlink(realTempRoot, linkedTempRoot);
+    }
     const codexPath = yield* makeFakeCodexBinary(tempDir, input);
     const config = decodeCodexSettings({
       binaryPath: codexPath,
@@ -270,8 +280,20 @@ function withFakeCodexEnv<A, E, R>(
             revision: "test",
           })
         : undefined,
+    ).pipe(
+      Effect.provideService(
+        FileSystem.FileSystem,
+        input.symlinkTempFiles
+          ? {
+              ...fs,
+              makeTempFile: (options) => fs.makeTempFile({ ...options, directory: linkedTempRoot }),
+            }
+          : fs,
+      ),
     );
-    return yield* effectFn(textGeneration);
+    const result = yield* effectFn(textGeneration);
+    if (input.symlinkTempFiles) expect(yield* fs.readDirectory(realTempRoot)).toEqual([]);
+    return result;
   }).pipe(Effect.scoped);
 }
 
@@ -392,6 +414,27 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
           }),
       ),
   );
+
+  if (symlinksSupported) {
+    it.effect("generates branch names when the temporary directory is a symlink", () =>
+      withFakeCodexEnv(
+        {
+          output: JSON.stringify({ branch: "fix-temp-path" }),
+          symlinkTempFiles: true,
+          requireCanonicalOutputPath: true,
+        },
+        (textGeneration) =>
+          Effect.gen(function* () {
+            const result = yield* textGeneration.generateBranchName({
+              cwd: process.cwd(),
+              message: "Fix temporary paths",
+              modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+            });
+            expect(result.branch).toBe("fix-temp-path");
+          }),
+      ),
+    );
+  }
 
   it.effect("does not generate when Codex cannot list its MCP servers", () =>
     withFakeCodexEnv(

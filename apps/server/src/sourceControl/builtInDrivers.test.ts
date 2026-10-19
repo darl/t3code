@@ -14,6 +14,9 @@ import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
 import { FetchHttpClient } from "effect/http";
 
+import * as ArcanumCli from "./ArcanumCli.ts";
+import * as ArcanumPullRequestApi from "../pullRequest/ArcanumPullRequestApi.ts";
+
 import * as BuiltInDrivers from "./builtInDrivers.ts";
 import { sourceControlDefinitions } from "./sourceControlDefinitions.ts";
 
@@ -45,6 +48,8 @@ const layerTest = Layer.mergeAll(
   TestSourceControlHost.layer(),
   SourceControlRateLimit.layer,
   FeatureFlags.layerTest(),
+  Layer.mock(ArcanumCli.ArcanumCli)({}),
+  Layer.mock(ArcanumPullRequestApi.ArcanumPullRequestApi)({}),
 );
 
 function setup() {
@@ -80,7 +85,9 @@ it.effect(
           .map(({ kind }) => kind)
           .filter((kind) => kind !== "tanstack-source"),
       );
-      assert.deepStrictEqual(drivers.loaded(), []);
+      const arcanum = yield* drivers.get(kind("arcanum"));
+      assert.ok(arcanum);
+      assert.deepStrictEqual(drivers.loaded(), [arcanum]);
       assert.strictEqual(yield* drivers.get(kind("tanstack-source")), null);
       assert.strictEqual(yield* drivers.get(kind("missing")), null);
       assert.deepStrictEqual(built, []);
@@ -95,7 +102,7 @@ it.effect(
       assert.ok(gitlab);
       assert.strictEqual(first, second);
       assert.deepStrictEqual(built, ["gitlab", "github"]);
-      assert.deepStrictEqual(drivers.loaded(), [first, gitlab]);
+      assert.deepStrictEqual(drivers.loaded(), [first, gitlab, arcanum]);
       assert.deepStrictEqual(closed, []);
       yield* Scope.close(scope, Exit.void);
       assert.deepStrictEqual(closed.sort(), ["github", "gitlab"]);

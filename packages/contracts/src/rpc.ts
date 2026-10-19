@@ -2039,6 +2039,7 @@ const WsVcsRefreshStatusRpc = Rpc.make(WS_METHODS.vcsRefreshStatus, {
     localOnly: Schema.optional(Schema.Boolean),
     /** Omit the full status body when updates already arrive over `subscribeVcsStatus`. */
     omitResult: Schema.optional(Schema.Boolean),
+    refreshPullRequest: Schema.optional(Schema.Boolean),
   }),
   success: VcsRefreshStatusResponse,
   error: Schema.Union([GitManagerServiceError, EnvironmentAuthorizationError]),

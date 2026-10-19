@@ -27,6 +27,7 @@ const DesktopSettingsPatch = Schema.Struct({
   ),
   mainWindowMaximized: Schema.optionalKey(Schema.Boolean),
   serverExposureMode: Schema.optionalKey(Schema.Literals(["local-only", "network-accessible"])),
+  sshRemoteServerEntryPath: Schema.optionalKey(Schema.NullOr(Schema.String)),
   tailscaleServeEnabled: Schema.optionalKey(Schema.Boolean),
   tailscaleServePort: Schema.optionalKey(Schema.Number),
   updateChannel: Schema.optionalKey(Schema.Literals(["latest", "nightly"])),
@@ -189,6 +190,44 @@ describe("DesktopSettings", () => {
     ),
   );
 
+  it.effect("loads lenient persisted desktop settings JSON", () =>
+    withSettings(
+      Effect.gen(function* () {
+        const environment = yield* DesktopEnvironment.DesktopEnvironment;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const settings = yield* DesktopAppSettings.DesktopAppSettings;
+        yield* fileSystem.makeDirectory(environment.stateDir, { recursive: true });
+        yield* fileSystem.writeFileString(
+          environment.desktopSettingsPath,
+          `{
+            // JSONC-style comments and trailing commas match server settings parsing.
+            "serverExposureMode": "network-accessible",
+            "tailscaleServeEnabled": true,
+            "tailscaleServePort": 8443,
+            "mainWindowBounds": { "x": 120, "y": 80, "width": 1280, "height": 900 },
+          }\n`,
+        );
+
+        assert.deepEqual(yield* settings.load, {
+          customFrontend: null,
+          linuxPasswordStore: "auto",
+          localEnvironmentEnabled: true,
+          mainWindowBounds: { x: 120, y: 80, width: 1280, height: 900 },
+          mainWindowMaximized: false,
+          serverExposureMode: "network-accessible",
+          sshRemoteServerEntryPath: null,
+          tailscaleServeEnabled: true,
+          tailscaleServePort: 8443,
+          updateChannel: "latest",
+          updateChannelConfiguredByUser: false,
+          wslBackendEnabled: false,
+          wslOnly: false,
+          wslDistro: null,
+        } satisfies DesktopAppSettings.DesktopSettings);
+      }),
+    ),
+  );
+
   it.effect("keeps Local environment off when another value in the file is unreadable", () =>
     withSettings(
       Effect.gen(function* () {
@@ -256,6 +295,7 @@ describe("DesktopSettings", () => {
           mainWindowBounds: null,
           mainWindowMaximized: false,
           serverExposureMode: "local-only",
+          sshRemoteServerEntryPath: null,
           tailscaleServeEnabled: false,
           tailscaleServePort: 443,
           updateChannel: "nightly",
@@ -286,6 +326,7 @@ describe("DesktopSettings", () => {
           mainWindowBounds: null,
           mainWindowMaximized: false,
           serverExposureMode: "local-only",
+          sshRemoteServerEntryPath: null,
           tailscaleServeEnabled: false,
           tailscaleServePort: 443,
           updateChannel: "latest",
@@ -370,6 +411,23 @@ describe("DesktopSettings", () => {
         const loaded = yield* settings.load;
         assert.equal(loaded.wslBackendEnabled, true);
         assert.equal(loaded.wslDistro, "Ubuntu-22.04");
+      }),
+    ),
+  );
+  it.effect("reads an absolute ssh remote server entry path and drops relative ones", () =>
+    withSettings(
+      Effect.gen(function* () {
+        const settings = yield* DesktopAppSettings.DesktopAppSettings;
+        yield* writeSettingsPatch({
+          sshRemoteServerEntryPath: " /home/user/t3code/apps/server/dist/bin.mjs ",
+        });
+        assert.equal(
+          (yield* settings.load).sshRemoteServerEntryPath,
+          "/home/user/t3code/apps/server/dist/bin.mjs",
+        );
+
+        yield* writeSettingsPatch({ sshRemoteServerEntryPath: "t3code/apps/server/dist/bin.mjs" });
+        assert.equal((yield* settings.load).sshRemoteServerEntryPath, null);
       }),
     ),
   );
