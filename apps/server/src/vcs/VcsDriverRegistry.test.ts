@@ -7,6 +7,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import * as ServerConfig from "../config.ts";
 import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
 import * as VcsProcess from "./VcsProcess.ts";
 import * as VcsDriverRegistry from "./VcsDriverRegistry.ts";
@@ -97,7 +98,10 @@ describe("VcsDriverRegistry", () => {
         assert.equal(calls.filter((call) => call === DETECT_COMMAND).length, 3);
       }).pipe(
         Effect.provide(
-          CheckpointStore.layer.pipe(Layer.provideMerge(makeDiskBackedLayer(repoDir, calls))),
+          CheckpointStore.layer.pipe(
+            Layer.provide(ServerConfig.ServerConfig.layerTest(repoDir, repoDir)),
+            Layer.provideMerge(makeDiskBackedLayer(repoDir, calls)),
+          ),
         ),
       );
     }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),

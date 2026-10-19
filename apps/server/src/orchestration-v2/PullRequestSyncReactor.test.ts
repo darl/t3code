@@ -38,6 +38,7 @@ import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as ProjectService from "../project/ProjectService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as ServerActivation from "../serverActivation.ts";
@@ -46,6 +47,7 @@ import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as PullRequestSyncReactor from "./PullRequestSyncReactor.ts";
+import * as ProviderTurnStartFixtures from "../../testkit/ProviderTurnStartFixtures.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import {
   gitManagerTestLayer,
@@ -134,6 +136,7 @@ function makeSummary(
 }
 
 interface HarnessOptions {
+  readonly arcanum?: boolean;
   readonly invalidate?: PullRequestService.PullRequestService["Service"]["invalidate"];
   readonly batchesReads?: (input: PullRequestRef) => boolean;
   readonly threads: ReadonlyArray<OrchestrationV2AppThread>;
@@ -263,6 +266,39 @@ const makeHarness = Effect.fn("makePullRequestSyncHarness")(function* (options: 
   const layerDependencies = Layer.mergeAll(
     baseRuntime,
     decoratedProjections,
+    Layer.effect(
+      ProjectService.ProjectService,
+      Effect.map(ProjectService.ProjectService, (real) =>
+        ProjectService.ProjectService.of({
+          ...real,
+          listShells: () =>
+            Effect.succeed(
+              options.arcanum
+                ? [
+                    {
+                      id: PROJECT_ID,
+                      title: "Arcadia",
+                      workspaceRoot: "/workspace/project",
+                      defaultModelSelection: null,
+                      scripts: [],
+                      createdAt: NOW,
+                      updatedAt: NOW,
+                      repositoryIdentity: {
+                        canonicalKey: "a.yandex-team.ru/arcadia",
+                        locator: {
+                          source: "git-remote" as const,
+                          remoteName: "arcadia",
+                          remoteUrl: "arc://arcadia/arcadia",
+                        },
+                        provider: SourceControlProviderKind.make("arcanum"),
+                      },
+                    },
+                  ]
+                : [],
+            ),
+        }),
+      ),
+    ).pipe(Layer.provide(ProviderTurnStartFixtures.layer)),
     decoratedOrchestrator,
     pullRequestServiceTestLayer({
       withSharedProjectReads: (effect) => effect,
@@ -446,6 +482,45 @@ describe("PullRequestSyncReactor", () => {
         assert.strictEqual(yield* Ref.get(fixture.shellSnapshotReads), 0);
       }).pipe(Effect.provide(fixture.layer));
     }),
+  );
+
+  it.effect("rewrites a link whose url no host shape explains, using the project's provider", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(Date.parse(NOW));
+        const badLink = makeLink(15750946, null, {
+          host: "a.yandex-team.ru",
+          repository: "arcadia",
+          url: "https://a.yandex-team.ru/arcadia/pull/15750946",
+          source: "agent",
+        });
+        const fixture = yield* makeHarness({
+          threads: [makeSyncThread("one", { pullRequests: [badLink] })],
+          arcanum: true,
+        });
+
+        yield* Effect.gen(function* () {
+          yield* startAndSweep(fixture);
+
+          assert.deepStrictEqual(
+            (yield* Ref.get(fixture.linkCommands)).map(({ commandId: _, ...rest }) => rest),
+            [
+              {
+                type: "thread.pull-request.link",
+                threadId: ThreadId.make("one"),
+                // The corrected link carries the checkout's own key host, so it routes to
+                // the project rather than to the review UI's hostname.
+                host: "arcadia",
+                repository: "arcadia",
+                number: 15750946,
+                url: "https://a.yandex-team.ru/review/15750946",
+                source: "agent",
+              },
+            ],
+          );
+        }).pipe(Effect.provide(fixture.layer));
+      }),
+    ),
   );
 
   it.effect("asks the host once for a pull request shared by two threads in one project", () =>

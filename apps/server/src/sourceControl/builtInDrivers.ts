@@ -1,4 +1,8 @@
 import type { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
+import * as ArcanumCli from "./ArcanumCli.ts";
+import * as ArcanumSourceControlProvider from "./ArcanumSourceControlProvider.ts";
+import * as ArcanumPullRequestApi from "../pullRequest/ArcanumPullRequestApi.ts";
+import * as ArcanumPullRequestProvider from "../pullRequest/ArcanumPullRequestProvider.ts";
 import type {
   SourceControlDriver,
   SourceControlDriverInstance,
@@ -100,11 +104,20 @@ export const make = Effect.gen(function* () {
       return load === undefined ? [] : [[kind, { kind, load }] as const];
     }),
   );
-  const kinds = [...drivers.keys()];
+  const arcanum = {
+    sourceControl: yield* ArcanumSourceControlProvider.make,
+    pullRequests: yield* ArcanumPullRequestProvider.make,
+    discovery: ArcanumSourceControlProvider.discovery,
+  };
+  loaded.set(arcanum.sourceControl.kind, arcanum);
+  const kinds = sourceControlDefinitions.definitions
+    .map(({ kind }) => kind)
+    .filter((kind) => drivers.has(kind) || kind === arcanum.sourceControl.kind);
 
   return SourceControlDrivers.of({
     kinds,
     get: Effect.fn("SourceControlDrivers.get")(function* (kind) {
+      if (kind === arcanum.sourceControl.kind) return arcanum;
       const driver = drivers.get(kind);
       return driver === undefined ? null : yield* Cache.get(builds, driver);
     }),
@@ -113,6 +126,8 @@ export const make = Effect.gen(function* () {
 });
 
 export const layer = Layer.effect(SourceControlDrivers, make).pipe(
+  Layer.provide(ArcanumPullRequestApi.layer),
+  Layer.provide(ArcanumCli.layer),
   Layer.provideMerge(ServerSourceControlHost.layer),
   Layer.provideMerge(SourceControlRateLimit.layer),
 );

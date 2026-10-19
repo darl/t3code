@@ -1,5 +1,7 @@
 # Product analytics
 
+This fork disables product analytics. The server discards events and owner reports without starting a queue, a timer or an installation identity. Environment variables cannot enable delivery. The sections below describe upstream behavior.
+
 [User promises and precedence](../user/telemetry.md) · [Tier resolution](../../packages/shared/src/otelEnvironment.ts)
 · [Fleet decisions](../../apps/web/src/lib/telemetryFleet.logic.ts)
 

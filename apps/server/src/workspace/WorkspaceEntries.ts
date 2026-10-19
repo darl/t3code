@@ -30,6 +30,7 @@ import { PATH_QUERY_PREFIX_PATTERN } from "@t3tools/shared/searchRanking";
 
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
+import * as ArcadiaWorkspaceEntries from "./ArcadiaWorkspaceEntries.ts";
 import * as WorkspacePaths from "./WorkspacePaths.ts";
 import * as WorkspaceSearchIndex from "./WorkspaceSearchIndex.ts";
 
@@ -199,6 +200,9 @@ export const make = Effect.gen(function* () {
         pendingSymlinkTargetStats--;
       });
   };
+  // Arcadia (arc VCS) workspaces cannot be indexed by fff — see
+  // ArcadiaWorkspaceEntries for the arc-native list/search backends.
+  const arcadia = yield* ArcadiaWorkspaceEntries.make;
   const vcsProcess = yield* VcsProcess.VcsProcess;
 
   // Git uses `cwd/.git` once it holds HEAD, objects and refs. `worktree list` then lists cwd
@@ -424,6 +428,16 @@ export const make = Effect.gen(function* () {
     function* (input) {
       const normalizedCwd = yield* normalizeWorkspaceRoot(input.cwd, "paths");
       const normalizedQuery = input.query.trim().replace(PATH_QUERY_PREFIX_PATTERN, "");
+      const arcadiaRoot = yield* arcadia.detectRoot(normalizedCwd);
+      if (arcadiaRoot !== null) {
+        return yield* arcadia.search({
+          cwd: normalizedCwd,
+          root: arcadiaRoot,
+          query: normalizedQuery,
+          limit: input.limit,
+          ...(input.kind !== undefined ? { kind: input.kind } : {}),
+        });
+      }
       const indexKey = WorkspaceSearchIndex.workspaceSearchIndexKey(normalizedCwd, "paths");
       const result = yield* Effect.gen(function* () {
         const searchIndex = yield* WorkspaceSearchIndex.WorkspaceSearchIndex;
@@ -544,6 +558,15 @@ export const make = Effect.gen(function* () {
     "WorkspaceEntries.searchContents",
   )(function* (input) {
     const normalizedCwd = yield* normalizeWorkspaceRoot(input.cwd, "content");
+    const arcadiaRoot = yield* arcadia.detectRoot(normalizedCwd);
+    if (arcadiaRoot !== null) {
+      const { cwd: _cwd, ...contentsInput } = input;
+      return yield* arcadia.searchContents({
+        cwd: normalizedCwd,
+        root: arcadiaRoot,
+        input: contentsInput,
+      });
+    }
     const indexKey = WorkspaceSearchIndex.workspaceSearchIndexKey(normalizedCwd, "content");
     return yield* Effect.gen(function* () {
       const searchIndex = yield* WorkspaceSearchIndex.WorkspaceSearchIndex;
@@ -557,6 +580,10 @@ export const make = Effect.gen(function* () {
         input.cwd,
         input.directoryPath === undefined ? "paths" : undefined,
       );
+      const arcadiaRoot = yield* arcadia.detectRoot(normalizedCwd);
+      if (arcadiaRoot !== null) {
+        return yield* arcadia.list(normalizedCwd);
+      }
       if (input.directoryPath !== undefined) {
         const directoryPath = input.directoryPath;
         const toError = (cause: unknown) =>

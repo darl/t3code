@@ -3092,7 +3092,11 @@ const make = Effect.gen(function* () {
       const local = listed.filter((name) => !name.includes(" "));
       if (local.length === 1) return local[0]!;
     }
-    return "main";
+    return yield* new OrchestratorMcpFailure({
+      code: "invalid_request",
+      message:
+        "Could not determine the repository's default branch for scheduled worktrees. Configure a remote default branch or create a local main/master branch.",
+    });
   });
 
   const scheduledTaskWorkspaceStrategy = Effect.fn(

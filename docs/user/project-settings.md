@@ -10,6 +10,10 @@ In **Settings → Worktrees**, choose branch naming, submodule depth and the loc
 
 For sparse checkout set `worktreeSparsePatternsPath` in `t3.json` to a repo-relative file of non-cone Git patterns (Git 2.35+). Select **Skip** for submodules to avoid initializing excluded ones. See [multi-repo projects](./multi-repo-projects.md).
 
+When a new thread’s requested base branch no longer exists, T3 uses the repository’s default
+branch and shows the replacement in workspace preparation. An existing local base is kept when
+the remote has no matching branch. Network or access errors still stop preparation.
+
 ### Storage cleanup
 
 **Settings → Worktrees → Cleanup** is off by default. Choose inactivity, settlement or merge rules. **Settings → Maintenance → Cleanup → Delete now** runs them immediately. Active sessions and shared worktrees are protected.
